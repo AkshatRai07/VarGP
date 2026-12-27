@@ -1,0 +1,45 @@
+# Experiment 01: Isotropic (single l) vs. Anisotropic (l_Z, l_N) Stationary GP
+experiment:
+  name: exp01_iso_vs_aniso
+  seed: 42
+
+data:
+  z_min: 8
+  n_min: 8
+  max_exp_unc_kev: 100.0
+  boundary_n_neutron_rich: 2
+  boundary_min_chain_len: 6
+  magic_margin: 2
+  models:
+    - ldm
+    - ws4
+    - dz
+    - frdm2012
+    - hfb24
+    - bskg3
+    - unedf1
+    - drhbc
+
+gp:
+  kernel_type: rbf
+  n_restarts_optimizer: 0
+  max_workers: 4
+  blas_threads: 4
+  length_scale_init: 3.0
+  length_scale_bounds: [0.2, 50.0]
+  noise_bounds: [1.0e-5, 10.0]
+  parity_modes:
+    - all
+    - even_even
+  splits:
+    - chronological
+    - boundary
+
+plots:
+  highlight_models:
+    - ldm
+    - frdm2012
+    - ws4
+    - bskg3
+    - hfb24
+    - drhbc
