@@ -1,0 +1,293 @@
+"""Reusable publication-style plotting helpers for nuclear mass GP studies."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from src.data.splits import MAGIC_NUMBERS
+from src.evaluation.metrics import calibration_curve, total_predictive_std
+
+ISO_COLOR = "#3B75AF"
+ANISO_COLOR = "#D95F02"
+REF_COLOR = "#444444"
+
+
+def _style_ax(ax: plt.Axes) -> None:
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.grid(True, alpha=0.25, linestyle="--", linewidth=0.6)
+
+
+def plot_iso_vs_aniso_summary(
+    summary_df: pd.DataFrame,
+    *,
+    split_name: str,
+    parity_mode: str,
+    out_path: Path,
+) -> None:
+    """4-panel comparison across mass models: length scales, RMSE, NLPD, and 68%/95% coverage."""
+    sub = summary_df[
+        (summary_df["split"] == split_name) & (summary_df["parity_mode"] == parity_mode)
+    ].copy()
+    if sub.empty:
+        return
+
+    models = list(dict.fromkeys(sub["mass_model"]))
+    iso = sub[~sub["anisotropic"]].set_index("mass_model").reindex(models)
+    aniso = sub[sub["anisotropic"]].set_index("mass_model").reindex(models)
+
+    x = np.arange(len(models))
+    w = 0.34
+
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2), dpi=200)
+    fig.suptitle(
+        f"Isotropic vs. Anisotropic GP ({split_name} split | parity: {parity_mode})",
+        fontsize=14,
+        fontweight="bold",
+        y=0.98,
+    )
+
+    # Panel A: Learned length scales
+    ax = axes[0, 0]
+    w3 = 0.25
+    ax.bar(x - w3, iso["ell_Z"], width=w3, color=ISO_COLOR, alpha=0.85, label=r"Iso $\ell$")
+    ax.bar(x, aniso["ell_Z"], width=w3, color="#E69F00", label=r"Aniso $\ell_Z$ (proton)")
+    ax.bar(x + w3, aniso["ell_N"], width=w3, color=ANISO_COLOR, label=r"Aniso $\ell_N$ (neutron)")
+    ax.set_ylabel("Length scale (nucleons)")
+    ax.set_title("Learned Correlation Length Scales")
+    ax.set_xticks(x, [m.upper() for m in models], rotation=20)
+    ax.legend(frameon=False, fontsize=9)
+    _style_ax(ax)
+
+    # Panel B: Test RMSE (keV)
+    ax = axes[0, 1]
+    ax.bar(x - w / 2, iso["rmse_kev"], width=w, color=ISO_COLOR, label="Isotropic GP")
+    ax.bar(x + w / 2, aniso["rmse_kev"], width=w, color=ANISO_COLOR, label="Anisotropic GP")
+    ax.set_ylabel("Test RMSE (keV)")
+    ax.set_title("Out-of-Sample Point Accuracy (lower is better)")
+    ax.set_xticks(x, [m.upper() for m in models], rotation=20)
+    ax.legend(frameon=False, fontsize=9)
+    _style_ax(ax)
+
+    # Panel C: Test NLPD
+    ax = axes[1, 0]
+    ax.bar(x - w / 2, iso["nlpd"], width=w, color=ISO_COLOR, label="Isotropic GP")
+    ax.bar(x + w / 2, aniso["nlpd"], width=w, color=ANISO_COLOR, label="Anisotropic GP")
+    ax.set_ylabel("Mean NLPD (nats)")
+    ax.set_title("Uncertainty Scoring: NLPD (lower is better)")
+    ax.set_xticks(x, [m.upper() for m in models], rotation=20)
+    ax.legend(frameon=False, fontsize=9)
+    _style_ax(ax)
+
+    # Panel D: Empirical 68% and 95% coverage
+    ax = axes[1, 1]
+    ax.bar(x - w / 2, iso["cov_68"] * 100.0, width=w, color=ISO_COLOR, alpha=0.9, label="Iso 1σ (68%)")
+    ax.bar(x + w / 2, aniso["cov_68"] * 100.0, width=w, color=ANISO_COLOR, alpha=0.9, label="Aniso 1σ (68%)")
+    ax.scatter(x - w / 2, iso["cov_95"] * 100.0, color="#1B3B6F", marker="o", s=38, zorder=5, label="Iso 2σ (95%)")
+    ax.scatter(x + w / 2, aniso["cov_95"] * 100.0, color="#7F2704", marker="s", s=38, zorder=5, label="Aniso 2σ (95%)")
+    ax.axhline(68.27, color=REF_COLOR, linestyle="--", linewidth=1.1, label="Nominal 68.3%")
+    ax.axhline(95.00, color=REF_COLOR, linestyle=":", linewidth=1.1, label="Nominal 95.0%")
+    ax.set_ylim(0, 108)
+    ax.set_ylabel("Empirical Coverage (%)")
+    ax.set_title("Interval Calibration (closer to dashed/dotted lines is better)")
+    ax.set_xticks(x, [m.upper() for m in models], rotation=20)
+    ax.legend(frameon=False, fontsize=8, ncol=2, loc="lower right")
+    _style_ax(ax)
+
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_calibration_grid(
+    predictions_by_model: dict[str, dict[str, pd.DataFrame]],
+    *,
+    split_name: str,
+    parity_mode: str,
+    out_path: Path,
+) -> None:
+    """Grid of reliability curves (nominal vs. observed coverage) for all models."""
+    models = list(predictions_by_model.keys())
+    ncols = 4
+    nrows = int(np.ceil(len(models) / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(4.0 * ncols, 3.6 * nrows), dpi=200, squeeze=False)
+    fig.suptitle(
+        f"Uncertainty Calibration Curves ({split_name} split | parity: {parity_mode})",
+        fontsize=14,
+        fontweight="bold",
+        y=0.99,
+    )
+
+    for idx, model in enumerate(models):
+        ax = axes[idx // ncols, idx % ncols]
+        df_iso = predictions_by_model[model]["iso"]
+        df_aniso = predictions_by_model[model]["aniso"]
+
+        lvl, obs_iso = calibration_curve(
+            df_iso["residual"], df_iso["pred_mean"], df_iso["pred_std"], df_iso["B_exp_unc"]
+        )
+        _, obs_aniso = calibration_curve(
+            df_aniso["residual"], df_aniso["pred_mean"], df_aniso["pred_std"], df_aniso["B_exp_unc"]
+        )
+
+        ax.plot([0, 1], [0, 1], color=REF_COLOR, linestyle="--", linewidth=1.0, label="Ideal")
+        ax.plot(lvl, obs_iso, marker="o", markersize=4, color=ISO_COLOR, linewidth=1.8, label="Isotropic")
+        ax.plot(lvl, obs_aniso, marker="s", markersize=4, color=ANISO_COLOR, linewidth=1.8, label="Anisotropic")
+        ax.set_title(model.upper(), fontsize=11, fontweight="bold")
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        if idx // ncols == nrows - 1:
+            ax.set_xlabel("Nominal confidence level")
+        if idx % ncols == 0:
+            ax.set_ylabel("Empirical coverage")
+        if idx == 0:
+            ax.legend(frameon=False, fontsize=8.5, loc="upper left")
+        _style_ax(ax)
+
+    for idx in range(len(models), nrows * ncols):
+        axes[idx // ncols, idx % ncols].axis("off")
+
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_nuclear_chart_uq(
+    train_df: pd.DataFrame,
+    df_iso: pd.DataFrame,
+    df_aniso: pd.DataFrame,
+    *,
+    model_name: str,
+    split_name: str,
+    out_path: Path,
+) -> None:
+    """2x2 (Z, N) chart comparing predictive std and standardized z-scores (iso vs aniso)."""
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.5), dpi=200, sharex=True, sharey=True)
+    fig.suptitle(
+        f"{model_name.upper()} Nuclear Chart UQ ({split_name} split)",
+        fontsize=14,
+        fontweight="bold",
+        y=0.98,
+    )
+
+    std_iso = total_predictive_std(df_iso["pred_std"], df_iso["B_exp_unc"]) * 1000.0
+    std_aniso = total_predictive_std(df_aniso["pred_std"], df_aniso["B_exp_unc"]) * 1000.0
+    z_iso = (df_iso["residual"] - df_iso["pred_mean"]) / total_predictive_std(
+        df_iso["pred_std"], df_iso["B_exp_unc"]
+    )
+    z_aniso = (df_aniso["residual"] - df_aniso["pred_mean"]) / total_predictive_std(
+        df_aniso["pred_std"], df_aniso["B_exp_unc"]
+    )
+
+    vmax_std = float(np.percentile(np.concatenate([std_iso, std_aniso]), 98))
+    panels = [
+        (axes[0, 0], df_iso, std_iso, "Isotropic: Predictive σ (keV)", "viridis", 0.0, vmax_std),
+        (axes[0, 1], df_aniso, std_aniso, "Anisotropic: Predictive σ (keV)", "viridis", 0.0, vmax_std),
+        (axes[1, 0], df_iso, z_iso, "Isotropic: Standardized Residual z", "coolwarm", -3.5, 3.5),
+        (axes[1, 1], df_aniso, z_aniso, "Anisotropic: Standardized Residual z", "coolwarm", -3.5, 3.5),
+    ]
+
+    for ax, df, vals, title, cmap, vmin, vmax in panels:
+        ax.scatter(train_df["N"], train_df["Z"], s=4, color="#DDDDDD", marker="s", zorder=1)
+        sc = ax.scatter(df["N"], df["Z"], c=vals, s=22, marker="s", cmap=cmap, vmin=vmin, vmax=vmax, zorder=3)
+        for m in MAGIC_NUMBERS:
+            ax.axvline(m, color="#666666", linestyle=":", linewidth=0.8, alpha=0.7, zorder=2)
+            if m <= 100:
+                ax.axhline(m, color="#666666", linestyle=":", linewidth=0.8, alpha=0.7, zorder=2)
+        ax.set_title(title, fontsize=11)
+        fig.colorbar(sc, ax=ax, shrink=0.85)
+        _style_ax(ax)
+
+    axes[1, 0].set_xlabel("Neutron number N")
+    axes[1, 1].set_xlabel("Neutron number N")
+    axes[0, 0].set_ylabel("Proton number Z")
+    axes[1, 0].set_ylabel("Proton number Z")
+
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_isotopic_chains(
+    train_df: pd.DataFrame,
+    df_iso: pd.DataFrame,
+    df_aniso: pd.DataFrame,
+    iso_model,
+    aniso_model,
+    *,
+    model_name: str,
+    split_name: str,
+    z_chains: tuple[int, ...] = (20, 50, 82),
+    out_path: Path,
+) -> None:
+    """Plot residual curves with 1σ/2σ GP bands along key isotopic chains (Ca, Sn, Pb)."""
+    z_names = {20: "Ca (Z=20)", 28: "Ni (Z=28)", 50: "Sn (Z=50)", 82: "Pb (Z=82)"}
+    fig, axes = plt.subplots(len(z_chains), 1, figsize=(11.5, 3.6 * len(z_chains)), dpi=200)
+    if len(z_chains) == 1:
+        axes = [axes]
+    fig.suptitle(
+        f"{model_name.upper()} Isotopic Chains: Isotropic vs. Anisotropic GP ({split_name} split)",
+        fontsize=13,
+        fontweight="bold",
+        y=0.99,
+    )
+
+    for ax, z_val in zip(axes, z_chains):
+        tr = train_df[train_df["Z"] == z_val].sort_values("N")
+        te = df_iso[df_iso["Z"] == z_val].sort_values("N")
+        if tr.empty and te.empty:
+            ax.axis("off")
+            continue
+
+        n_min = int(min(tr["N"].min() if len(tr) else 999, te["N"].min() if len(te) else 999)) - 2
+        n_max = int(max(tr["N"].max() if len(tr) else 0, te["N"].max() if len(te) else 0)) + 4
+        n_grid = np.linspace(n_min, n_max, 250)
+        x_grid = np.column_stack([np.full_like(n_grid, float(z_val)), n_grid])
+
+        p_iso = iso_model.predict(x_grid)
+        p_aniso = aniso_model.predict(x_grid)
+
+        ax.fill_between(
+            n_grid, p_iso.mean - 1.96 * p_iso.std, p_iso.mean + 1.96 * p_iso.std,
+            color=ISO_COLOR, alpha=0.14, label="Iso 95% CI",
+        )
+        ax.fill_between(
+            n_grid, p_aniso.mean - 1.96 * p_aniso.std, p_aniso.mean + 1.96 * p_aniso.std,
+            color=ANISO_COLOR, alpha=0.18, label="Aniso 95% CI",
+        )
+        ax.plot(n_grid, p_iso.mean, color=ISO_COLOR, linewidth=1.7, label="Iso mean")
+        ax.plot(n_grid, p_aniso.mean, color=ANISO_COLOR, linewidth=1.7, linestyle="--", label="Aniso mean")
+
+        ax.scatter(tr["N"], tr["residual"], color="#222222", s=20, zorder=4, label="Train (AME)")
+        if len(te):
+            ax.scatter(
+                te["N"], te["residual"], color="#D62728", edgecolor="white",
+                s=52, marker="D", zorder=5, label="Test (held-out)",
+            )
+
+        for m in MAGIC_NUMBERS:
+            if n_min <= m <= n_max:
+                ax.axvline(m, color="#555555", linestyle=":", linewidth=1.0)
+                ax.text(m + 0.3, ax.get_ylim()[1], f"N={m}", va="top", fontsize=8.5, color="#444444")
+
+        ax.axhline(0.0, color="#888888", linewidth=0.7, alpha=0.6)
+        ax.set_ylabel("Residual B_exp - B_th (MeV)")
+        ax.set_title(z_names.get(z_val, f"Z={z_val}"), fontsize=11, loc="left")
+        if z_val == z_chains[0]:
+            ax.legend(frameon=False, fontsize=8.5, ncol=3, loc="upper right")
+        _style_ax(ax)
+
+    axes[-1].set_xlabel("Neutron number N")
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
