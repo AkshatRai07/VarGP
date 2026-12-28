@@ -23,6 +23,7 @@ data/blind/*
 # Large raw per-fold caches & archives (store via GitHub Releases / Zenodo)
 results/exp03_nonstationary_ablations/core/
 results/exp03_nonstationary_ablations/sensitivity/
+results/exp04_regional_chains_appendix/lco/
 *.tar.gz
 
 # Experiment outputs (uncomment to ignore generated artifacts)

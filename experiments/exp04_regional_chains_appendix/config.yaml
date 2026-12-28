@@ -1,0 +1,80 @@
+# Experiment 04: Regional Case Studies, Iconic Chains & Appendix Robustness Suite
+# Directly mirrors Kar et al. (arXiv:2608.25624) Figs. 2-4, Fig. S4, Tables 4 & S8-S12,
+# incorporating exp02 (r=0.96 BSkG3/BSkG4 deduplication, own-beta2 deformation link)
+# and exp03 (A_both + Matern-3/2 + parity champion).
+
+experiment:
+  name: exp04_regional_chains_appendix
+  seed: 42
+
+data:
+  z_min: 8
+  n_min: 8
+  max_exp_unc_kev: 100.0
+  magic_margin: 2
+  # 6 independent nuclear-physics families (avoids BSkG3/BSkG4 r=0.96 double-counting)
+  independent_theories:
+    - ws4
+    - frdm2012
+    - dz
+    - hfb24
+    - bskg4
+    - drhbc
+  # Theories with tabulated beta2 used for the deformation-outlier diagnostic
+  deformation_theories:
+    - ws4
+    - frdm2012
+    - hfb24
+    - bskg4
+    - drhbc
+
+models:
+  kernel_type: matern32
+  use_parity_kernel: true
+  maxiter: 500
+  # Core models compared in exp04
+  presets:
+    - S_aniso
+    - A_both
+  # Additional model read from exp03 cache for regional tables
+  cache_presets:
+    - S_aniso
+    - A_len
+    - A_amp
+    - A_both
+    - V
+    - AV
+
+lco:
+  # 10-fold interleaved-by-Z LCO (held-out chains spaced 10 protons apart >> ell_Z)
+  n_folds: 10
+  theories:
+    - ws4
+    - frdm2012
+    - dz
+    - hfb24
+    - bskg4
+    - drhbc
+  presets:
+    - S_aniso
+    - A_both
+
+chain_slices:
+  # 5 physically contrasting chains (Kar et al. Fig. 4 analog)
+  # Ca (Z=20, N=28 anomaly), Sr (Z=38, N=60 shape transition),
+  # Sn (Z=50, spherical N=82), Dy (Z=66, smooth deformed), Pb (Z=82, N=126)
+  z_chains: [20, 38, 50, 66, 82]
+  n_holdout_tail: 4
+  n_extrap_beyond: 4
+  theories:
+    - ws4
+    - frdm2012
+    - hfb24
+    - drhbc
+  presets:
+    - S_aniso
+    - A_both
+
+analysis:
+  n_bootstrap: 10000
+  bootstrap_seed: 42
