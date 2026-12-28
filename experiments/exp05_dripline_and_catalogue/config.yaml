@@ -1,0 +1,52 @@
+# Experiment 05: Drip-line probabilities and prospective mass / S2n catalogue
+# Trained on AME2020 only. data/blind/ (AME2026) is never read.
+experiment:
+  name: exp05_dripline_and_catalogue
+  seed: 42
+
+data:
+  ame_version: "2020"
+  z_min: 8
+  n_min: 8
+  max_exp_unc_kev: 100.0       # training cut; nuclei failing it are measured, not "unmeasured"
+  theories:                    # one per family; bskg3 replaces bskg4, whose table ends while
+    - ws4                      # nuclei are still 2n-bound in 84 of 103 chains
+    - frdm2012
+    - dz
+    - hfb24
+    - bskg3
+    - drhbc
+
+models:
+  kernel_type: matern32
+  use_parity_kernel: true
+  maxiter: 500
+  baseline: S_aniso
+  champion: A_both
+  stability:                   # 57-parameter cross-check
+    preset: AV
+    theories: [ws4, hfb24]
+
+dripline:
+  n_draws: 5000
+  n_extra: 24                  # isotopes added past each table by linear S2n continuation
+  max_end_s2n: 1.0             # MeV; a chain whose table ends more bound than this never reaches
+                               # its drip line, so it is not extended and gets no drip-line result
+  outlier_theory: drhbc        # between-theory spread is also reported without this theory
+  z_groups:                    # [Z_min, Z_max]
+    light: [8, 28]
+    medium: [29, 49]
+    heavy: [50, 82]
+    very_heavy: [83, 110]
+
+catalogue:
+  max_beyond: 6
+  beta2_reference: frdm2012
+  beta2_quantile: 0.90
+  n_targets: 20
+  waiting_point_targets: {magic_n: [82, 126], margin: 2, n_targets: 10}
+
+figures:
+  waiting_points:
+    - {magic_n: 82, z: [44, 46, 48, 50]}
+    - {magic_n: 126, z: [66, 70, 74, 76]}
