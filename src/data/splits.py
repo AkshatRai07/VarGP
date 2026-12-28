@@ -7,6 +7,66 @@ import pandas as pd
 
 MAGIC_NUMBERS = (28, 50, 82, 126)
 
+# Exact 9 non-overlapping nuclear-structure regions from Kar et al. (arXiv:2608.25624)
+NINE_REGIONS: tuple[tuple[str, int, int], ...] = (
+    ("Light (Z<20)", 0, 19),
+    ("Ca-Ni (20-28)", 20, 28),
+    ("pf-g (29-49)", 29, 49),
+    ("Sn-La (50-57)", 50, 57),
+    ("Rare-earth onset (58-64)", 58, 64),
+    ("Deformed rare earths (65-72)", 65, 72),
+    ("Ta-Ir (73-77)", 73, 77),
+    ("Pt-Pb (78-82)", 78, 82),
+    ("Trans-Pb (Z>82)", 83, 999),
+)
+
+
+def assign_nine_region(z_values: pd.Series | np.ndarray) -> np.ndarray:
+    """Assign each nucleus to one of the 9 canonical Z-based nuclear-structure regions."""
+    z = np.asarray(z_values, dtype=int)
+    labels = np.full(len(z), "Other", dtype=object)
+    for name, z_lo, z_hi in NINE_REGIONS:
+        mask = (z >= z_lo) & (z <= z_hi)
+        labels[mask] = name
+    return labels
+
+
+def interleaved_lco_splits(
+    ame_df: pd.DataFrame,
+    theory_df: pd.DataFrame,
+    *,
+    n_folds: int = 10,
+    parity_mode: str = "all",
+) -> list[tuple[str, pd.DataFrame, pd.DataFrame]]:
+    """Grouped-by-Z Leave-Chain-Out (LCO) CV using interleaved proton numbers.
+
+    Assigns sorted unique Z chains modulo `n_folds`. With `n_folds = 10`, held-out
+    chains within any fold are separated by 10 protons (>> ell_Z ~ 2-3), so every
+    held-out chain has adjacent Z-1 and Z+1 chains intact in training—reproducing
+    exact leave-one-chain-out geometry at ~10x lower cost.
+    """
+    from src.data.loaders import merge_exp_and_theory
+
+    full = merge_exp_and_theory(ame_df, theory_df)
+    full = _apply_parity_filter(full, parity_mode).sort_values(["Z", "N"]).reset_index(drop=True)
+
+    unique_z = np.sort(full["Z"].unique())
+    k_folds = min(int(n_folds), len(unique_z))
+    folds: list[tuple[str, pd.DataFrame, pd.DataFrame]] = []
+
+    for f_idx in range(k_folds):
+        held_z = set(unique_z[f_idx::k_folds].tolist())
+        is_test = full["Z"].isin(held_z).to_numpy()
+        tr = full[~is_test].reset_index(drop=True)
+        te = full[is_test].reset_index(drop=True)
+        # Nearest retained proton chain distance |Z - Z_train|
+        train_z = np.sort(tr["Z"].unique())
+        te["nearest_train_dZ"] = [int(np.min(np.abs(train_z - int(z)))) for z in te["Z"]]
+        te["steps_beyond"] = 0
+        folds.append((f"lco{f_idx}", tr, te))
+
+    return folds
+
 
 def _add_steps_beyond(train_df: pd.DataFrame, test_df: pd.DataFrame) -> pd.DataFrame:
     """Attach `steps_beyond = N - max_N_train(Z)` (0 if Z not in train)."""
