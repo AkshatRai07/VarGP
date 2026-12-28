@@ -291,3 +291,155 @@ def plot_isotopic_chains(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, bbox_inches="tight")
     plt.close(fig)
+
+
+SIZE_COLORS = {"light": "#D95F02", "medium": "#E69F00", "heavy": "#3B75AF"}
+SIZE_LABELS = {"light": "A < 60", "medium": "60 ≤ A < 120", "heavy": "A ≥ 120"}
+
+
+def _model_grid(n_models: int, title: str, *, height: float = 3.7) -> tuple[plt.Figure, np.ndarray]:
+    ncol = min(4, max(n_models, 1))
+    nrow = int(np.ceil(n_models / ncol))
+    fig, axes = plt.subplots(nrow, ncol, figsize=(4.1 * ncol, height * nrow + 0.6), dpi=200, squeeze=False)
+    fig.suptitle(title, fontsize=14, fontweight="bold")
+    for ax in axes.ravel()[n_models:]:
+        ax.axis("off")
+    return fig, axes.ravel()
+
+
+def _save(fig: plt.Figure, out_path: Path) -> None:
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_directional_semivariograms(
+    vario_df: pd.DataFrame, fit_df: pd.DataFrame, *, observable: str, title: str, out_path: Path
+) -> None:
+    """Per-theory gamma_N(h) and gamma_Z(h), scaled by total variance, with exponential fits."""
+    vario = vario_df[vario_df["observable"] == observable]
+    fits = fit_df[fit_df["observable"] == observable].set_index(["mass_model", "direction"])
+    models = list(dict.fromkeys(vario["mass_model"]))
+    fig, axes = _model_grid(len(models), title)
+    for ax, model in zip(axes, models):
+        for direction, color, marker in (("N", ISO_COLOR, "o"), ("Z", ANISO_COLOR, "s")):
+            v = vario[(vario["mass_model"] == model) & (vario["direction"] == direction)].dropna(subset=["gamma"])
+            f = fits.loc[(model, direction)]
+            var = f["variance"]
+            xi_label = "unresolved" if f["xi_at_bound"] else f"= {f['xi']:.1f}"
+            ax.errorbar(
+                v["lag"], v["gamma"] / var,
+                yerr=[np.maximum(v["gamma"] - v["gamma_lo"], 0) / var, np.maximum(v["gamma_hi"] - v["gamma"], 0) / var],
+                fmt=marker, color=color, ms=4.5, lw=0.9, label=f"along {direction} (ξ {xi_label})",
+            )
+            h = np.linspace(0, v["lag"].max(), 200)
+            ax.plot(h, f["sill"] / var * (1 - np.exp(-h / f["xi"])), color=color, lw=1.4, alpha=0.8)
+        ax.axhline(1.0, color=REF_COLOR, linestyle=":", linewidth=1.0)
+        ax.set_title(model.upper(), fontsize=11)
+        ax.set_xlabel("Lag h (nucleons)")
+        ax.set_ylabel("γ(h) / σ²")
+        ax.set_ylim(bottom=0)
+        ax.legend(frameon=False, fontsize=8, loc="lower right")
+        _style_ax(ax)
+    _save(fig, out_path)
+
+
+def plot_size_semivariograms(vario_df: pd.DataFrame, *, title: str, out_path: Path) -> None:
+    """Per-theory isotopic semivariogram in light / medium / heavy bins (absolute units)."""
+    models = list(dict.fromkeys(vario_df["mass_model"]))
+    fig, axes = _model_grid(len(models), title)
+    for ax, model in zip(axes, models):
+        for name, color in SIZE_COLORS.items():
+            v = vario_df[(vario_df["mass_model"] == model) & (vario_df["size_bin"] == name)].dropna(subset=["gamma"])
+            ax.plot(v["lag"], v["gamma"], "o-", ms=4, lw=1.3, color=color, label=SIZE_LABELS[name])
+            ax.fill_between(v["lag"], v["gamma_lo"], v["gamma_hi"], color=color, alpha=0.15, lw=0)
+        ax.set_yscale("log")
+        ax.set_title(model.upper(), fontsize=11)
+        ax.set_xlabel("Neutron lag h")
+        ax.set_ylabel("γ_N(h) (MeV²)")
+        _style_ax(ax)
+    axes[0].legend(frameon=False, fontsize=8)
+    _save(fig, out_path)
+
+
+def plot_size_roughness(size_df: pd.DataFrame, *, title: str, out_path: Path) -> None:
+    """Residual standard deviation and Delta N = 2 rms step by size bin for every theory."""
+    models = list(dict.fromkeys(size_df["mass_model"]))
+    x = np.arange(len(models))
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.0), dpi=200)
+    fig.suptitle(title, fontsize=14, fontweight="bold")
+    for i, (name, color) in enumerate(SIZE_COLORS.items()):
+        s = size_df[size_df["size_bin"] == name].set_index("mass_model").reindex(models)
+        off = (i - 1) * 0.26
+        axes[0].bar(x + off, s["std"] * 1e3, 0.25, color=color, label=SIZE_LABELS[name])
+        y = s["rough_dN2"] * 1e3
+        err = [np.maximum(y - s["rough_dN2_lo"] * 1e3, 0), np.maximum(s["rough_dN2_hi"] * 1e3 - y, 0)]
+        axes[1].bar(x + off, y, 0.25, color=color, yerr=err, error_kw={"lw": 0.9, "ecolor": REF_COLOR})
+    axes[0].set_ylabel("Residual standard deviation (keV)")
+    axes[1].set_ylabel("rms ΔN = 2 residual step (keV)")
+    for ax in axes:
+        ax.set_xticks(x, [m.upper() for m in models], rotation=20)
+        _style_ax(ax)
+    axes[0].legend(frameon=False, fontsize=9, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.1))
+    _save(fig, out_path)
+
+
+def plot_roughness_vs_deformation(chain_df: pd.DataFrame, corr_df: pd.DataFrame, *, title: str, out_path: Path) -> None:
+    """Chain roughness vs. |d beta2/dN|, colored by mean mass number (the main confounder)."""
+    models = list(dict.fromkeys(chain_df["mass_model"]))
+    fig, axes = _model_grid(len(models), title)
+    fits = corr_df.set_index("mass_model")
+    for ax, model in zip(axes, models):
+        c = chain_df[chain_df["mass_model"] == model]
+        sc = ax.scatter(c["dbeta_dN"], c["roughness"] * 1e3, c=c["mean_A"], cmap="viridis", s=24, vmin=20, vmax=260)
+        r = fits.loc[model]
+        ax.set_title(f"{model.upper()}   ρ = {r['rho']:+.2f},  ρ|A = {r['rho_partial']:+.2f}", fontsize=10)
+        ax.set_xlabel("mean |Δβ₂/ΔN|")
+        ax.set_ylabel("rms residual step (keV)")
+        ax.set_yscale("log")
+        fig.colorbar(sc, ax=ax, shrink=0.85, label="mean A")
+        _style_ax(ax)
+    _save(fig, out_path)
+
+
+def plot_cross_model_correlation(raw: pd.DataFrame, within: pd.DataFrame, *, title: str, out_path: Path) -> None:
+    """Heatmaps of cross-theory residual correlation, raw and with element means removed."""
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6.4), dpi=200)
+    fig.suptitle(title, fontsize=14, fontweight="bold")
+    for ax, mat, sub in ((axes[0], raw, "Raw residuals"), (axes[1], within, "Per-element mean removed")):
+        im = ax.imshow(mat.to_numpy(), cmap="coolwarm", vmin=-1, vmax=1)
+        labels = [m.upper() for m in mat.columns]
+        ax.set_xticks(range(len(labels)), labels, rotation=40, ha="right")
+        ax.set_yticks(range(len(labels)), labels)
+        for i in range(len(labels)):
+            for j in range(len(labels)):
+                v = mat.iloc[i, j]
+                ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=8, color="white" if abs(v) > 0.65 else "black")
+        ax.set_title(sub, fontsize=11)
+        fig.colorbar(im, ax=ax, shrink=0.8, label="Pearson r")
+    _save(fig, out_path)
+
+
+def plot_variance_partition(part_df: pd.DataFrame, *, title: str, out_path: Path) -> None:
+    """Stacked between-element / drift / fluctuation variance shares per theory."""
+    x = np.arange(len(part_df))
+    fig, ax = plt.subplots(figsize=(10.5, 5.0), dpi=200)
+    fig.suptitle(title, fontsize=14, fontweight="bold")
+    bottom = np.zeros(len(part_df))
+    for col, color, label in (
+        ("frac_between", ISO_COLOR, "Between elements"),
+        ("frac_drift", "#E69F00", "Within-chain drift in N"),
+        ("frac_fluct", ANISO_COLOR, "Within-chain fluctuation"),
+    ):
+        y = part_df[col].to_numpy() * 100.0
+        ax.bar(x, y, 0.62, bottom=bottom, color=color, label=label)
+        for xi, yi, b in zip(x, y, bottom):
+            if yi > 5:
+                ax.text(xi, b + yi / 2, f"{yi:.0f}%", ha="center", va="center", fontsize=9, color="white")
+        bottom += y
+    ax.set_xticks(x, [m.upper() for m in part_df["mass_model"]], rotation=20)
+    ax.set_ylabel("Share of residual variance (%)")
+    ax.legend(frameon=False, fontsize=9, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.1))
+    _style_ax(ax)
+    _save(fig, out_path)

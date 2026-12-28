@@ -1,0 +1,41 @@
+# Experiment 02: Pre-ML Residual Physics Diagnostics (no GP is fitted)
+# Mirrors Kar et al. (arXiv:2608.25624) Sec. 2, Figs. 1 & S3, Tables S2-S4.
+experiment:
+  name: exp02_residual_diagnostics
+  seed: 42
+
+data:
+  ame_version: "2020"
+  z_min: 8
+  n_min: 8
+  max_exp_unc_kev: 100.0
+  models:
+    - ws4
+    - frdm2012
+    - dz
+    - hfb24
+    - bskg3
+    - bskg4
+    - unedf1
+    - drhbc
+
+semivariogram:
+  lags_N: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+  lags_Z: [1, 2, 3, 4, 5, 6, 7, 8]
+  min_pairs: 30
+
+size_bins:           # [A_min, A_max), same edges as splits.annotate_regions
+  light: [0, 60]
+  medium: [60, 120]
+  heavy: [120, 400]
+
+deformation:
+  reference_model: frdm2012   # beta2 source used for every theory in Kar et al.
+  steps: [1, 2]               # Delta N = 1 (paper) and 2 (free of odd-even staggering)
+  min_steps: [4, 5, 6]        # chain filters tested in the paper's supplement
+
+partition:
+  min_drift_len: 5
+
+analysis:
+  n_bootstrap: 1000
