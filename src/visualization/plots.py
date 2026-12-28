@@ -443,3 +443,92 @@ def plot_variance_partition(part_df: pd.DataFrame, *, title: str, out_path: Path
     ax.legend(frameon=False, fontsize=9, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.1))
     _style_ax(ax)
     _save(fig, out_path)
+
+
+def _magic_lines(ax: plt.Axes) -> None:
+    for m in (28, 50, 82, 126, 184):
+        ax.axvline(m, color=REF_COLOR, linestyle=":", linewidth=0.7, alpha=0.6)
+    for m in (28, 50, 82):
+        ax.axhline(m, color=REF_COLOR, linestyle=":", linewidth=0.7, alpha=0.6)
+
+
+def plot_pex_charts(
+    panels: list[tuple[str, pd.DataFrame]], measured: pd.DataFrame, *, title: str, out_path: Path
+) -> None:
+    """(Z, N) charts of p_ex for neutron-rich nuclei, one per panel, measured nuclei in grey."""
+    fig, axes = plt.subplots(len(panels), 1, figsize=(11, 5.2 * len(panels)), dpi=200, squeeze=False)
+    fig.suptitle(title, fontsize=14, fontweight="bold")
+    for ax, (name, df) in zip(axes.ravel(), panels):
+        ax.scatter(measured["N"], measured["Z"], marker="s", s=3.2, color="#C8C8C8", lw=0)
+        sc = ax.scatter(df["N"], df["Z"], c=df["p_ex"], marker="s", s=3.2, lw=0, cmap="viridis", vmin=0, vmax=1)
+        _magic_lines(ax)
+        ax.set_xlim(0, 270)
+        ax.set_ylim(5, 113)
+        ax.set_title(name, fontsize=11)
+        ax.set_xlabel("Neutron number N")
+        ax.set_ylabel("Proton number Z")
+        fig.colorbar(sc, ax=ax, shrink=0.85, label="p_ex = P(S2n > 0)")
+        ax.spines[["top", "right"]].set_visible(False)
+    _save(fig, out_path)
+
+
+def plot_dripline_width(drip_df: pd.DataFrame, *, title: str, out_path: Path, window: int = 7) -> None:
+    """95% drip-line width vs. Z: theory mean smoothed over Z, individual theories as thin lines."""
+    fig, ax = plt.subplots(figsize=(11, 5.4), dpi=200)
+    fig.suptitle(title, fontsize=14, fontweight="bold")
+    for preset, color in (("S_aniso", ISO_COLOR), ("A_both", ANISO_COLOR)):
+        wide = drip_df[drip_df["preset"] == preset].pivot(index="Z", columns="mass_model", values="last_bound_width95")
+        smooth = wide.rolling(window, center=True, min_periods=3).mean()
+        ax.plot(smooth.index, smooth, color=color, lw=0.7, alpha=0.35)
+        ax.plot(smooth.index, smooth.mean(axis=1), color=color, lw=2.6, label=f"{preset} (theory mean)")
+    ax.set_xlabel("Proton number Z")
+    ax.set_ylabel("95% drip-line width (neutrons)")
+    ax.set_ylim(bottom=0)
+    ax.legend(frameon=False, fontsize=10)
+    _style_ax(ax)
+    _save(fig, out_path)
+
+
+def plot_waiting_points(
+    s2n_df: pd.DataFrame, measured_s2n: pd.DataFrame, panels: list[tuple[int, int]], *, title: str, out_path: Path
+) -> None:
+    """S2n across a shell closure per chain: theory-mean curve with mean within-GP 68%/95% bands."""
+    fig, axes = _model_grid(len(panels), title, height=3.9)
+    for ax, (z, magic) in zip(axes, panels):
+        lo, hi = magic - 8, magic + 10
+        for preset, color in (("S_aniso", ISO_COLOR), ("A_both", ANISO_COLOR)):
+            d = s2n_df[(s2n_df["preset"] == preset) & (s2n_df["Z"] == z) & (s2n_df["N"] % 2 == 0) & s2n_df["N"].between(lo, hi)]
+            d = d.sort_values("N")
+            for k, a in ((1.96, 0.16), (1.0, 0.22)):
+                ax.fill_between(d["N"], d["S2n_pred"] - k * d["sigma_within"], d["S2n_pred"] + k * d["sigma_within"], color=color, alpha=a, lw=0)
+            ax.plot(d["N"], d["S2n_pred"], color=color, lw=1.6, label=preset)
+        m = measured_s2n[(measured_s2n["Z"] == z) & (measured_s2n["N"] % 2 == 0) & measured_s2n["N"].between(lo, hi)]
+        ax.plot(m["N"], m["S2n_exp"], "o", color=REF_COLOR, ms=4, label="AME2020")
+        ax.axvline(magic, color=REF_COLOR, linestyle=":", linewidth=1.0)
+        ax.set_xlim(lo - 0.5, hi + 0.5)
+        ax.set_title(f"Z = {z}, across N = {magic}", fontsize=10.5)
+        ax.set_xlabel("Neutron number N")
+        ax.set_ylabel("S2n (MeV)")
+        _style_ax(ax)
+    axes[0].legend(frameon=False, fontsize=8)
+    _save(fig, out_path)
+
+
+def plot_catalogue_map(
+    cat_df: pd.DataFrame, targets: pd.DataFrame, measured: pd.DataFrame, *, title: str, out_path: Path
+) -> None:
+    """Prospective catalogue colored by sigma_95(S2n), with the priority targets starred."""
+    fig, ax = plt.subplots(figsize=(12.5, 7.4), dpi=200)
+    fig.suptitle(title, fontsize=14, fontweight="bold")
+    ax.scatter(measured["N"], measured["Z"], marker="s", s=7, color="#D0D0D0", lw=0, label="Measured (AME2020)")
+    c = cat_df.dropna(subset=["sigma_S2n_95"])
+    norm = plt.matplotlib.colors.LogNorm(vmin=c["sigma_S2n_95"].min(), vmax=c["sigma_S2n_95"].quantile(0.99))
+    sc = ax.scatter(c["N"], c["Z"], c=c["sigma_S2n_95"], marker="s", s=7, lw=0, cmap="viridis", norm=norm)
+    ax.scatter(targets["N"], targets["Z"], marker="*", s=95, color="#FFC20A", edgecolor="black", lw=0.6, label="Top targets")
+    _magic_lines(ax)
+    ax.set_xlabel("Neutron number N")
+    ax.set_ylabel("Proton number Z")
+    ax.legend(frameon=False, fontsize=9, loc="upper left")
+    fig.colorbar(sc, ax=ax, shrink=0.85, label="σ95(S2n) (MeV)")
+    ax.spines[["top", "right"]].set_visible(False)
+    _save(fig, out_path)

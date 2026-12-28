@@ -1,0 +1,40 @@
+{
+  "theory": "frdm2012",
+  "preset": "S_aniso",
+  "n_train": 2339,
+  "hyperparameters": {
+    "model_name": "S_aniso",
+    "kernel_type": "matern32",
+    "anisotropic": true,
+    "use_parity_kernel": true,
+    "size_mode": "none",
+    "varying_length_scale": false,
+    "slope_change": false,
+    "n_params": 7,
+    "sigma_f_mev": 0.6319723887951284,
+    "ell_Z": 3.33205071152644,
+    "ell_N": 3.973941928408763,
+    "anisotropy_ratio_N_over_Z": 1.192641490917846,
+    "sigma_n_mev": 0.031491913340055265,
+    "y_mean_mev": -0.1221105104196707,
+    "sigma_par_mev": 0.18484654597164316,
+    "ell_par": 3.6794733400406554,
+    "converged": true,
+    "status_msg": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+    "n_iter": 26,
+    "n_fev": 30,
+    "penalized_nll": -239.31976355573144,
+    "log_marginal_likelihood": 239.36798517308762,
+    "grad_inf_norm": 0.0024421824876069732,
+    "fit_time_sec": 26.777565593999952
+  },
+  "raw_params": {
+    "log_sf": -0.45890957440495805,
+    "log_lN": 1.3797585311413167,
+    "log_lZ": 1.2035879437345305,
+    "log_spar": -1.6882292793480895,
+    "log_lpar": 1.3027696278196497,
+    "log_nug": -3.458024485471931,
+    "mean": -0.1221105104196707
+  }
+}

@@ -1,0 +1,13 @@
+preset,prediction,size,n_nuclei,rmse_kev,median_exp_unc_kev,cov_68,cov_95
+S_aniso,single theory,all,118,693.9652,165.084,0.686,0.8713
+S_aniso,single theory,A < 60,41,1035.4775,160.217,0.4512,0.7073
+S_aniso,single theory,A >= 60,77,407.9417,200.262,0.8113,0.9588
+S_aniso,consensus,all,118,438.6729,170.484,0.8898,0.9915
+S_aniso,consensus,A < 60,41,633.1524,160.217,0.8049,0.9756
+S_aniso,consensus,A >= 60,77,285.3806,200.262,0.9351,1.0
+A_both,single theory,all,118,803.6,165.084,0.7256,0.925
+A_both,single theory,A < 60,41,1233.0907,160.217,0.626,0.8659
+A_both,single theory,A >= 60,77,423.0746,200.262,0.7787,0.9566
+A_both,consensus,all,118,459.1667,170.484,0.9407,1.0
+A_both,consensus,A < 60,41,663.9974,160.217,0.9756,1.0
+A_both,consensus,A >= 60,77,297.2127,200.262,0.9221,1.0
