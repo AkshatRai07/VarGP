@@ -205,10 +205,10 @@ def _load_hfb24(raw_dir: Path) -> pd.DataFrame:
     return out[["Z", "N", "A", "B_th", "beta2"]].drop_duplicates(["Z", "N"]).reset_index(drop=True)
 
 
-def _load_bskg3(raw_dir: Path) -> pd.DataFrame:
-    """Load BSkG3 using atomic mass excess `Mth` (consistent with atomic B_exp)."""
+def _load_bskg_table(path: Path) -> pd.DataFrame:
+    """Load BSkG3/BSkG4 using atomic mass excess `Mth` (consistent with atomic B_exp)."""
     records = []
-    lines = (raw_dir / "bskg3" / "2023-BSkG3.txt").read_text(encoding="utf-8", errors="replace").splitlines()
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     for ln in lines:
         ln = ln.strip()
         if not ln or ln.startswith("#"):
@@ -226,6 +226,14 @@ def _load_bskg3(raw_dir: Path) -> pd.DataFrame:
         b_th = float(mexc_to_binding_energy(z_val, n_val, m_th))
         records.append({"Z": z_val, "N": n_val, "A": z_val + n_val, "B_th": b_th, "beta2": beta2})
     return pd.DataFrame(records).drop_duplicates(["Z", "N"]).reset_index(drop=True)
+
+
+def _load_bskg3(raw_dir: Path) -> pd.DataFrame:
+    return _load_bskg_table(raw_dir / "bskg3" / "2023-BSkG3.txt")
+
+
+def _load_bskg4(raw_dir: Path) -> pd.DataFrame:
+    return _load_bskg_table(raw_dir / "bskg4" / "2025-BSkG4.txt")
 
 
 def _load_unedf1(raw_dir: Path) -> pd.DataFrame:
@@ -271,9 +279,29 @@ THEORY_LOADERS = {
     "dz": _load_dz,
     "hfb24": _load_hfb24,
     "bskg3": _load_bskg3,
+    "bskg4": _load_bskg4,
     "unedf1": _load_unedf1,
     "drhbc": _load_drhbc,
 }
+
+
+def theory_model_available(name: str, raw_dir: Path = DEFAULT_RAW_DIR) -> bool:
+    """Return True if the raw data file for `name` exists locally (always True for 'ldm')."""
+    key = name.lower()
+    if key == "ldm":
+        return True
+    file_map = {
+        "frdm2012": raw_dir / "frdm2012" / "FRDM12.csv",
+        "ws4": raw_dir / "ws4" / "WS4.txt",
+        "dz": raw_dir / "dz" / "1995-DZ.txt",
+        "hfb24": raw_dir / "hfb24" / "HFB24.csv",
+        "bskg3": raw_dir / "bskg3" / "2023-BSkG3.txt",
+        "bskg4": raw_dir / "bskg4" / "2025-BSkG4.txt",
+        "unedf1": raw_dir / "unedf1" / "UNEDF1.csv",
+        "drhbc": raw_dir / "drhbc" / "DRHBc_part3_Supplementary_material.txt",
+    }
+    path = file_map.get(key)
+    return path is not None and path.exists() and path.stat().st_size > 0
 
 
 def load_theory_model(name: str, raw_dir: Path = DEFAULT_RAW_DIR) -> pd.DataFrame:

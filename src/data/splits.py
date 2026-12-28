@@ -8,6 +8,17 @@ import pandas as pd
 MAGIC_NUMBERS = (28, 50, 82, 126)
 
 
+def _add_steps_beyond(train_df: pd.DataFrame, test_df: pd.DataFrame) -> pd.DataFrame:
+    """Attach `steps_beyond = N - max_N_train(Z)` (0 if Z not in train)."""
+    out = test_df.copy()
+    last_n = train_df.groupby("Z")["N"].max().to_dict()
+    out["steps_beyond"] = [
+        int(n - last_n[z]) if z in last_n else 0
+        for z, n in zip(out["Z"], out["N"])
+    ]
+    return out
+
+
 def _apply_parity_filter(df: pd.DataFrame, parity_mode: str) -> pd.DataFrame:
     if parity_mode == "all":
         return df
@@ -40,6 +51,7 @@ def chronological_split(
 
     train_all = _apply_parity_filter(train_all, parity_mode)
     test_new = _apply_parity_filter(test_new, parity_mode)
+    test_new = _add_steps_beyond(train_all, test_new)
     return train_all.reset_index(drop=True), test_new.reset_index(drop=True)
 
 
@@ -68,7 +80,53 @@ def boundary_holdout_split(
             is_test[test_idx] = True
 
     train_df = full[~is_test].reset_index(drop=True)
-    test_df = full[is_test].reset_index(drop=True)
+    test_df = _add_steps_beyond(train_df, full[is_test].reset_index(drop=True))
+    return train_df, test_df
+
+
+def smooth_hiding_split(
+    ame_df: pd.DataFrame,
+    theory_df: pd.DataFrame,
+    *,
+    seed: int = 0,
+    keep_range: tuple[float, float] = (0.35, 0.95),
+    reach: int = 4,
+    min_keep: int = 4,
+    parity_mode: str = "all",
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Hide the neutron-rich end of every isotopic chain using a Z-smooth cut.
+
+    Because the cut fraction varies smoothly with proton number Z (interpolated
+    across Z-knots spaced by 8), neighboring isotopic chains are hidden together,
+    preventing easy lateral interpolation across adjacent Z chains. Test nuclei
+    are kept up to `reach` neutrons past the retained training boundary.
+    """
+    from src.data.loaders import merge_exp_and_theory
+
+    full = merge_exp_and_theory(ame_df, theory_df)
+    full = _apply_parity_filter(full, parity_mode).sort_values(["Z", "N"]).reset_index(drop=True)
+
+    rng = np.random.default_rng(seed)
+    z_knots = np.arange(8.0, 121.0, 8.0)
+    keep_knots = rng.uniform(keep_range[0], keep_range[1], size=len(z_knots))
+
+    train_idx = []
+    test_idx = []
+    for z_val, grp in full.groupby("Z", sort=False):
+        ns = grp["N"].to_numpy()
+        idxs = grp.index.to_numpy()
+        q = float(np.interp(float(z_val), z_knots, keep_knots))
+        n_keep = max(min_keep, int(round(q * len(ns))))
+        n_last = int(ns[min(n_keep, len(ns)) - 1])
+        for idx, n_val in zip(idxs, ns):
+            if n_val <= n_last:
+                train_idx.append(idx)
+            elif n_val <= n_last + reach:
+                test_idx.append(idx)
+
+    train_df = full.loc[train_idx].sort_values(["Z", "N"]).reset_index(drop=True)
+    test_df = full.loc[test_idx].sort_values(["Z", "N"]).reset_index(drop=True)
+    test_df = _add_steps_beyond(train_df, test_df)
     return train_df, test_df
 
 
@@ -77,10 +135,12 @@ def annotate_regions(
     magic_numbers: tuple[int, ...] = MAGIC_NUMBERS,
     margin: int = 2,
 ) -> pd.DataFrame:
-    """Add distance-to-magic-number columns and region flags (`near_magic`, `mid_shell`)."""
+    """Add magic-number distance flags, size bins (A<60, 60-119, >=120), and past-magic zones."""
     out = df.copy()
     z = out["Z"].to_numpy()[:, None]
-    n = out["N"].to_numpy()[:, None]
+    n_col = out["N"].to_numpy()
+    n = n_col[:, None]
+    a_col = out["A"].to_numpy() if "A" in out.columns else (out["Z"].to_numpy() + n_col)
     mag = np.asarray(magic_numbers)[None, :]
 
     dist_z = np.min(np.abs(z - mag), axis=1)
@@ -92,4 +152,20 @@ def annotate_regions(
     out["near_magic_N"] = dist_n <= margin
     out["near_magic"] = (dist_z <= margin) | (dist_n <= margin)
     out["region"] = np.where(out["near_magic"], "near_magic", "mid_shell")
+
+    # Nuclear size bins (A < 60, 60 <= A < 120, A >= 120)
+    out["size_bin"] = np.where(
+        a_col < 60, "light", np.where(a_col < 120, "medium", "heavy")
+    )
+
+    # Just-past neutron magic closure zones (1..4 neutrons past shell closure)
+    past_28 = (n_col >= 29) & (n_col <= 32)
+    past_heavy_mag = (
+        ((n_col >= 51) & (n_col <= 54))
+        | ((n_col >= 83) & (n_col <= 86))
+        | ((n_col >= 127) & (n_col <= 130))
+    )
+    out["past_magic_zone"] = np.where(
+        past_28, "past_N28", np.where(past_heavy_mag, "past_N50_82_126", "other")
+    )
     return out

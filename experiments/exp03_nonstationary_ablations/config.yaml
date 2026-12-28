@@ -1,0 +1,76 @@
+# Experiment 03: Non-Stationary GP Models & Clean Physics Ablations
+# Evaluates stationary, size-scaling (amp/len/both), varying-length (V/AV),
+# and magic slope-change (H/AH) GPs on both binding energies and correlated S2n.
+
+experiment:
+  name: exp03_nonstationary_ablations
+  seed: 42
+
+data:
+  z_min: 8
+  n_min: 8
+  max_exp_unc_kev: 100.0
+  magic_margin: 2
+  # Core modern theories included in the multi-theory headline average
+  core_theories:
+    - ws4
+    - frdm2012
+    - dz
+    - hfb24
+    - bskg3
+    - bskg4
+  # Extended microscopic EDFs (included in per-theory tables)
+  extended_theories:
+    - unedf1
+    - drhbc
+  # Macroscopic diagnostic control (kept separate from modern average)
+  control_theories:
+    - ldm
+
+splits:
+  hiding_cv:
+    seeds: [0, 1, 2, 3, 4, 5]
+    keep_range: [0.35, 0.95]
+    reach: 4
+    min_keep: 4
+  chronological:
+    train_ame: "2016"
+    test_ame: "2020"
+
+core_models:
+  kernel_type: matern32
+  use_parity_kernel: true
+  maxiter: 500
+  presets:
+    - S_iso
+    - S_aniso
+    - A_amp
+    - A_len
+    - A_both
+    - V
+    - AV
+    - H
+    - AH
+
+sensitivity:
+  # Representative contrasting theories across families (mac-mic, algebraic, microscopic)
+  theories:
+    - ws4
+    - frdm2012
+    - hfb24
+    - bskg3
+  splits:
+    - hiding_cv
+  kernels_check:
+    kernels: [matern12, matern32, matern52, rbf, rq]
+    presets: [S_aniso, A_both, AV]
+  datacut_check:
+    cuts_kev: [100.0, 150.0]
+    presets: [S_aniso, A_both, AV]
+  convergence_check:
+    maxiters: [100, 500]
+    presets: [V, AV]
+
+analysis:
+  n_bootstrap: 2000
+  bootstrap_seed: 42
