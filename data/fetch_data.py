@@ -11,6 +11,7 @@ Default behavior downloads development datasets into `data/raw/`:
   - dz        : Duflo-Zuker mass table (nucleardatapy / 1995-DZ)
   - hfb24     : Brussels-Montreal HFB-24 Skyrme-HFB mass table (FRIB BMEX)
   - bskg3     : Brussels-Skyrme-on-a-Grid BSkG3 3D-HFB mass table (nucleardatapy)
+  - bskg3     : Brussels-Skyrme-on-a-Grid BSkG4 3D-HFB mass table (nucleardatapy)
   - unedf1    : UNEDF1 Skyrme EDF mass table (FRIB BMEX)
   - drhbc     : DRHBc relativistic mass table, full Z=8..120 chart (arXiv:2610.04886 anc)
 
@@ -67,6 +68,7 @@ ALL_DEV_DATASETS = [
     "dz",
     "hfb24",
     "bskg3",
+    "bskg4",
     "unedf1",
     "drhbc",
 ]
@@ -79,6 +81,7 @@ DATASET_DESCRIPTIONS = {
     "dz": "Duflo-Zuker mass table (1995-DZ, nucleardatapy)",
     "hfb24": "HFB-24 Skyrme-HFB mass table (FRIB BMEX)",
     "bskg3": "BSkG3 3D Skyrme-HFB mass table (2023-BSkG3, nucleardatapy)",
+    "bskg4": "BSkG4 3D Skyrme-HFB mass table (2025-BSkG4, nucleardatapy)",
     "unedf1": "UNEDF1 Skyrme EDF mass table (FRIB BMEX)",
     "drhbc": "DRHBc relativistic mass table, Z=8..120 (arXiv:2610.04886 anc)",
     "ame2026": "[BLIND] AME2026 experimental masses (requires --include-blind)",
@@ -300,6 +303,15 @@ def fetch_bskg3(force: bool) -> list[dict]:
     return [res] if res else []
 
 
+def fetch_bskg4(force: bool) -> list[dict]:
+    res = download_file(
+        [f"{NUCLEARDATAPY_THEORY}/2025-BSkG4.txt"],
+        RAW_DIR / "bskg4" / "2025-BSkG4.txt",
+        force=force,
+    )
+    return [res] if res else []
+
+
 def fetch_unedf1(force: bool) -> list[dict]:
     res = download_file(
         [f"{BMEX_RAW}/UNEDF1.csv"],
@@ -342,6 +354,7 @@ FETCHERS = {
     "dz": fetch_dz,
     "hfb24": fetch_hfb24,
     "bskg3": fetch_bskg3,
+    "bskg4": fetch_bskg4,
     "unedf1": fetch_unedf1,
     "drhbc": fetch_drhbc,
     "ame2026": fetch_ame2026_blind,
