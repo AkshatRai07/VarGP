@@ -24,6 +24,7 @@ data/blind/*
 results/exp03_nonstationary_ablations/core/
 results/exp03_nonstationary_ablations/sensitivity/
 results/exp04_regional_chains_appendix/lco/
+results/exp06_ame2026_blind/frozen/
 *.tar.gz
 
 # Experiment outputs (uncomment to ignore generated artifacts)

@@ -1,0 +1,51 @@
+# Experiment 06: Prospective AME2020 -> AME2026 Blind Evaluation
+#
+# Stage 1 (`01_fit_and_freeze.py`) trains strictly on AME2020 (never reads
+# `data/blind/`), freezes predictions for every un-trained nucleus across all
+# 6 exp05 nuclear-physics families and all 9 Matérn-3/2 + parity GP presets,
+# and records SHA-256 checksums in `results/exp06_ame2026_blind/seal_manifest.json`.
+#
+# Stage 2 (`02_unseal_and_evaluate.py --unseal-ame2026`) verifies the seal and
+# evaluates the frozen predictions against newly measured AME2026 masses & S2n.
+
+experiment:
+  name: exp06_ame2026_blind
+  seed: 42
+
+data:
+  train_ame_version: "2020"
+  eval_ame_version: "2026"
+  z_min: 8
+  n_min: 8
+  max_exp_unc_kev: 100.0
+  # Exact 6 independent nuclear-physics families from exp05 (so we also score
+  # exp05's prospective catalogue directly against AME2026!)
+  theories:
+    - ws4
+    - frdm2012
+    - dz
+    - hfb24
+    - bskg3
+    - drhbc
+
+models:
+  kernel_type: matern32
+  use_parity_kernel: true
+  maxiter: 500
+  primary_baseline: S_aniso
+  primary_champion: A_both
+  # Full 9-model suite (primary head-to-head + secondary ablation check on AME2026)
+  all_presets:
+    - S_iso
+    - S_aniso
+    - A_amp
+    - A_len
+    - A_both
+    - V
+    - AV
+    - H
+    - AH
+
+evaluation:
+  n_bootstrap: 10000
+  seed: 42
