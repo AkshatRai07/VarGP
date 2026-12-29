@@ -42,7 +42,7 @@ explicitly avoiding `BSkG3`/`BSkG4` double-counting ($r = 0.96$ in `exp02`).
 
 Empirical tail factor $\tau = Q_{95}(|z|) / 1.96$ (ideal Gaussian = 1.00; >1 = heavy tails / under-covered; <1 = over-covered).
 
-| Model | Size Bin | $n_{\text{pooled}}$ | $z_{\text{rms}}$ | $Q_{95}(|z|)$ | $\tau_{95}$ | $P(|z|>2)$ | $P(|z|>3)$ |
+| Model | Size Bin | $n_{\text{pooled}}$ | $z_{\text{rms}}$ | $Q_{95}(\lvert z \rvert)$ | $\tau_{95}$ | $P(\lvert z \rvert>2)$ | $P(\lvert z \rvert>3)$ |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **S_aniso** | light | 2058 | 2.06 | 4.34 | **2.21** | 28.1% | 12.6% |
 | **S_aniso** | medium | 3216 | 0.99 | 2.03 | **1.04** | 5.3% | 1.0% |
@@ -55,7 +55,7 @@ Empirical tail factor $\tau = Q_{95}(|z|) / 1.96$ (ideal Gaussian = 1.00; >1 = h
 
 ## 4. Remaining `A_both` Outliers vs. Theory's Own $|\Delta\beta_2 / \Delta N|$ (`exp02` Tie-In)
 
-| Theory | $n$ | Spearman $\rho(|z|, |\Delta\beta_2/\Delta N|)$ | $p$-value | $P(|z|>2)$ Calm 90% | $P(|z|>2)$ Top 10% Rapid $\Delta\beta_2$ |
+| Theory | $n$ | Spearman $\rho(\lvert z \rvert, \lvert \Delta\beta_2/\Delta N \rvert)$ | $p$-value | $P(\lvert z \rvert>2)$ Calm 90% | $P(\lvert z \rvert>2)$ Top 10% Rapid $\Delta\beta_2$ |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | **WS4** | 2142 | +0.056 | 9.88e-03 | 5.2% | **7.7%** |
 | **FRDM2012** | 2142 | +0.069 | 1.35e-03 | 6.6% | **6.0%** |

@@ -780,7 +780,7 @@ def write_report(
             "",
             "Empirical tail factor $\\tau = Q_{95}(|z|) / 1.96$ (ideal Gaussian = 1.00; >1 = heavy tails / under-covered; <1 = over-covered).",
             "",
-            "| Model | Size Bin | $n_{\\text{pooled}}$ | $z_{\\text{rms}}$ | $Q_{95}(|z|)$ | $\\tau_{95}$ | $P(|z|>2)$ | $P(|z|>3)$ |",
+            "| Model | Size Bin | $n_{\\text{pooled}}$ | $z_{\\text{rms}}$ | $Q_{95}(\\lvert z \\rvert)$ | $\\tau_{95}$ | $P(\\lvert z \\rvert>2)$ | $P(\\lvert z \\rvert>3)$ |",
             "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
         ])
         for _, r in df_tails_s2n.iterrows():
@@ -795,7 +795,7 @@ def write_report(
         lines.extend([
             "## 4. Remaining `A_both` Outliers vs. Theory's Own $|\\Delta\\beta_2 / \\Delta N|$ (`exp02` Tie-In)",
             "",
-            "| Theory | $n$ | Spearman $\\rho(|z|, |\\Delta\\beta_2/\\Delta N|)$ | $p$-value | $P(|z|>2)$ Calm 90% | $P(|z|>2)$ Top 10% Rapid $\\Delta\\beta_2$ |",
+            "| Theory | $n$ | Spearman $\\rho(\\lvert z \\rvert, \\lvert \\Delta\\beta_2/\\Delta N \\rvert)$ | $p$-value | $P(\\lvert z \\rvert>2)$ Calm 90% | $P(\\lvert z \\rvert>2)$ Top 10% Rapid $\\Delta\\beta_2$ |",
             "| :--- | ---: | ---: | ---: | ---: | ---: |",
         ])
         for _, r in df_def_s2n.iterrows():
