@@ -21,6 +21,7 @@ DELTA_N_MEV = 8.07131806
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RAW_DIR = PROJECT_ROOT / "data" / "raw"
+DEFAULT_BLIND_DIR = PROJECT_ROOT / "data" / "blind"
 
 
 def mexc_to_binding_energy(z: np.ndarray, n: np.ndarray, m_exc_mev: np.ndarray) -> np.ndarray:
@@ -53,8 +54,10 @@ def load_ame(
     z_min: int = 8,
     n_min: int = 8,
     max_exp_unc_kev: float | None = 100.0,
+    allow_blind: bool = False,
+    blind_dir: Path = DEFAULT_BLIND_DIR,
 ) -> pd.DataFrame:
-    """Load AME2016 or AME2020 mass table into a standardized DataFrame.
+    """Load AME2016, AME2020, or (explicitly opt-in) AME2026 mass table.
 
     Returns columns:
       Z, N, A, element, M_exc_mev, M_exc_unc_mev, B_exp, B_exp_unc, is_extrapolated, parity
@@ -79,8 +82,25 @@ def load_ame(
         sl_m = slice(28, 42)
         sl_dm = slice(42, 54)
         start_marker = "1N-Z"
+    elif version == "2026":
+        if not allow_blind:
+            raise PermissionError(
+                "AME2026 is a sealed blind evaluation table. Pass allow_blind=True "
+                "only inside the explicit Stage 2 unsealing script."
+            )
+        path = blind_dir / "ame2026" / "mass_1.mas26.txt"
+        # Fixed-width Fortran columns for mass_1.mas26.txt (identical to AME2020)
+        sl_n = slice(4, 9)
+        sl_z = slice(9, 14)
+        sl_a = slice(14, 19)
+        sl_el = slice(20, 23)
+        sl_m = slice(28, 42)
+        sl_dm = slice(42, 54)
+        start_marker = "1N-Z"
     else:
-        raise ValueError(f"Unsupported AME version '{version}'. Expected '2016' or '2020'.")
+        raise ValueError(
+            f"Unsupported AME version '{version}'. Expected '2016', '2020', or '2026' (with allow_blind=True)."
+        )
 
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     header_idx = next(i for i, ln in enumerate(lines) if ln.startswith(start_marker))
