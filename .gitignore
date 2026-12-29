@@ -9,11 +9,9 @@ __pycache__/
 venv/
 .venv/
 
-# Large raw / processed datasets & blind evaluation set
+# Large raw datasets & blind evaluation set
 data/raw/*
 !data/raw/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
 data/blind/*
 !data/blind/.gitkeep
 
@@ -38,5 +36,7 @@ results/exp06_ame2026_blind/frozen/
 .DS_Store
 Thumbs.db
 
-# PDF
+# PDF (keep reference PDFs out of git, allow published paper in docs/)
 **.pdf
+!docs/*.pdf
+!docs/**/*.pdf
